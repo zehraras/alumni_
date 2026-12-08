@@ -324,6 +324,7 @@ $aboutActive = $activePage === 'about' ? 'class="active"' : '';
                 <a href="<?= htmlspecialchars($usersUrl) ?>" <?= $usersActive ?>>Mezunlar</a>
                 <a href="<?= htmlspecialchars($prefix) ?>/announcements" <?= ($activePage === 'announcements') ? 'class="active"' : '' ?>>Duyurular</a>
                 <a href="<?= htmlspecialchars($prefix) ?>/job-postings" <?= ($activePage === 'job_postings') ? 'class="active"' : '' ?>>İş İlanları</a>
+                <a href="<?= htmlspecialchars($prefix) ?>/services" <?= ($activePage === 'services') ? 'class="active"' : '' ?>>🤖 AI & Servisler</a>
                 <?php if ($authUser): ?>
                     <a href="<?= htmlspecialchars($prefix) ?>/applications" <?= ($activePage === 'applications') ? 'class="active"' : '' ?>>Başvurular</a>
                 <?php endif; ?>

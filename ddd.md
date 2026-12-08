@@ -65,6 +65,8 @@ Kullanıcı ve mezun bilgilerini, kimlik doğrulama ve rol atamalarını tutan a
 | `mezuniyet_yili` | INTEGER | Mezuniyet yılı | ❌ |
 | `sehir` | VARCHAR(100) | Yaşadığı şehir | ❌ |
 | `pozisyon` | VARCHAR(150) | Mevcut iş unvanı / pozisyon | ❌ |
+| `reset_token` | VARCHAR(255) | Şifre sıfırlama tokenı | ❌ |
+| `reset_token_expires_at` | TIMESTAMP | Şifre sıfırlama token geçerlilik süresi | ❌ |
 | `created_at` | TIMESTAMP | Kayıt oluşturulma tarihi | ✅ (Otomatik) |
 | `updated_at` | TIMESTAMP | Son güncelleme tarihi | ❌ (Otomatik) |
 
@@ -78,6 +80,8 @@ CREATE TABLE users (
     password_hash VARCHAR(255),
     role VARCHAR(50) DEFAULT 'alumni',
     auth_token VARCHAR(255),
+    reset_token VARCHAR(255),
+    reset_token_expires_at TIMESTAMP,
     bolum VARCHAR(150),
     mezuniyet_yili INTEGER,
     sehir VARCHAR(100),

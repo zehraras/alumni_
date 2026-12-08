@@ -41,7 +41,12 @@ $registerUrl = $prefix . '/register';
             </div>
 
             <div class="form-group" style="margin-bottom: 1.75rem;">
-                <label for="password">Şifre</label>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.35rem;">
+                    <label for="password" style="margin-bottom: 0;">Şifre</label>
+                    <a href="<?= htmlspecialchars($prefix . '/forgot-password') ?>" style="font-size: 0.82rem; color: var(--primary); font-weight: 600; text-decoration: none;">
+                        Şifremi Unuttum?
+                    </a>
+                </div>
                 <input type="password" id="password" name="password" placeholder="••••••••" required>
             </div>
 

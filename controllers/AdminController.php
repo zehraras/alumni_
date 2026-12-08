@@ -4,18 +4,21 @@ require_once __DIR__ . '/../models/JobPostingModel.php';
 require_once __DIR__ . '/../models/AnnouncementModel.php';
 require_once __DIR__ . '/../models/ApplicationModel.php';
 require_once __DIR__ . '/../middlewares/AuthMiddleware.php';
+require_once __DIR__ . '/../services/MailService.php';
 
 class AdminController {
     private UserModel $userModel;
     private JobPostingModel $jobPostingModel;
     private AnnouncementModel $announcementModel;
     private ApplicationModel $applicationModel;
+    private MailService $mailService;
 
     public function __construct() {
         $this->userModel = new UserModel();
         $this->jobPostingModel = new JobPostingModel();
         $this->announcementModel = new AnnouncementModel();
         $this->applicationModel = new ApplicationModel();
+        $this->mailService = new MailService();
     }
 
     /**
@@ -45,6 +48,11 @@ class AdminController {
             elseif ($r === 'student') $studentCount++;
             else $alumniCount++;
         }
+
+        // Mail service telemetry & outbox preview for Step 4 (Mail Test in Admin Panel)
+        $mailStatus = $this->mailService->getStatus();
+        $mailConfig = $this->mailService->getConfig();
+        $mailOutbox = $this->mailService->getOutbox(10);
 
         $flashSuccess = $_SESSION['flash_success'] ?? null;
         $flashError = $_SESSION['flash_error'] ?? null;
@@ -113,6 +121,62 @@ class AdminController {
         }
 
         header('Location: ' . $prefix . '/admin');
+        exit;
+    }
+
+    /**
+     * Step 4: Send test email via MailService -> MailtrapProvider from Admin Panel
+     */
+    public function sendTestMail(string $prefix = ''): void {
+        $currentUser = AuthMiddleware::requireRole('admin', $prefix . '/login');
+
+        $toEmail = trim($_POST['to_email'] ?? ($currentUser['email'] ?? ''));
+        $subject = trim($_POST['subject'] ?? '');
+        $message = trim($_POST['message'] ?? '');
+
+        if (empty($toEmail) || !filter_var($toEmail, FILTER_VALIDATE_EMAIL)) {
+            $_SESSION['flash_error'] = 'Lütfen geçerli bir alıcı e-posta adresi giriniz.';
+            header('Location: ' . $prefix . '/admin#mailtrap-panel');
+            exit;
+        }
+
+        $result = $this->mailService->sendTestEmail($toEmail, $subject, $message);
+        if (!empty($result['success'])) {
+            $modeLabel = !empty($result['live_delivered']) ? 'Canlı Mailtrap İletimi' : 'Yerel Sandbox Outbox';
+            $_SESSION['flash_success'] = "Test e-postası işlendi ({$modeLabel}): " . ($result['message'] ?? '');
+        } else {
+            $_SESSION['flash_error'] = 'Test e-postası gönderilemedi: ' . ($result['message'] ?? 'Bilinmeyen hata');
+        }
+
+        header('Location: ' . $prefix . '/admin#mailtrap-panel');
+        exit;
+    }
+
+    /**
+     * Save Mailtrap SMTP / API credentials directly from Admin Panel
+     */
+    public function saveMailConfig(string $prefix = ''): void {
+        AuthMiddleware::requireRole('admin', $prefix . '/login');
+
+        $settings = [
+            'host' => $_POST['host'] ?? 'sandbox.smtp.mailtrap.io',
+            'port' => $_POST['port'] ?? 2525,
+            'username' => $_POST['username'] ?? '',
+            'password' => $_POST['password'] ?? '',
+            'encryption' => $_POST['encryption'] ?? 'tls',
+            'from_address' => $_POST['from_address'] ?? 'noreply@alumni.edu',
+            'from_name' => $_POST['from_name'] ?? 'Alumni System',
+            'api_token' => $_POST['api_token'] ?? '',
+            'inbox_id' => $_POST['inbox_id'] ?? '',
+        ];
+
+        if ($this->mailService->saveSettings($settings)) {
+            $_SESSION['flash_success'] = 'Mailtrap ayarları başarıyla kaydedildi. Şimdi aşağıdaki test formuyla doğrulama yapabilirsiniz.';
+        } else {
+            $_SESSION['flash_error'] = 'Mailtrap ayarları kaydedilirken bir hata oluştu.';
+        }
+
+        header('Location: ' . $prefix . '/admin#mailtrap-panel');
         exit;
     }
 }

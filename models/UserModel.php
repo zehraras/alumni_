@@ -27,6 +27,8 @@ class UserModel {
             'role' => $row['role'] ?? 'alumni',
             'password_hash' => $row['password_hash'] ?? null,
             'auth_token' => $row['auth_token'] ?? null,
+            'reset_token' => $row['reset_token'] ?? null,
+            'reset_token_expires_at' => $row['reset_token_expires_at'] ?? null,
             'Bölüm' => $row['bolum'] ?? '',
             'MezuniyetYılı' => $row['mezuniyet_yili'] ?? null,
             'Şehir' => $row['sehir'] ?? '',
@@ -169,6 +171,95 @@ class UserModel {
         }
 
         return (bool)$this->updateUser($id, ['role' => $role], true);
+    }
+
+    /**
+     * AUTH: Generate and store a 1-hour password reset token for user
+     */
+    public function createPasswordResetToken(int $userId): ?string {
+        $token = bin2hex(random_bytes(32));
+        $expiresAt = date('Y-m-d H:i:s', time() + 3600);
+
+        if ($this->db) {
+            try {
+                $stmt = $this->db->prepare("
+                    UPDATE users
+                    SET reset_token = :token, reset_token_expires_at = :expires_at, updated_at = CURRENT_TIMESTAMP
+                    WHERE id = :id
+                ");
+                $ok = $stmt->execute([':token' => $token, ':expires_at' => $expiresAt, ':id' => $userId]);
+                return $ok ? $token : null;
+            } catch (PDOException $e) {
+                error_log("DB createPasswordResetToken error: " . $e->getMessage());
+            }
+        }
+
+        $updated = $this->updateUser($userId, [
+            'reset_token' => $token,
+            'reset_token_expires_at' => $expiresAt,
+        ], true);
+        return $updated ? $token : null;
+    }
+
+    /**
+     * AUTH: Find user by non-expired reset token
+     */
+    public function findByResetToken(string $token): ?array {
+        $token = trim($token);
+        if ($token === '') return null;
+
+        $user = null;
+        if ($this->db) {
+            try {
+                $stmt = $this->db->prepare("SELECT * FROM users WHERE reset_token = :token");
+                $stmt->execute([':token' => $token]);
+                $row = $stmt->fetch(PDO::FETCH_ASSOC);
+                $user = $row ? $this->mapRow($row) : null;
+            } catch (PDOException $e) {
+                error_log("DB findByResetToken error: " . $e->getMessage());
+            }
+        } else {
+            foreach ($this->getAllUsers() as $u) {
+                if (($u['reset_token'] ?? '') === $token) {
+                    $user = $u;
+                    break;
+                }
+            }
+        }
+
+        if (!$user || empty($user['reset_token_expires_at'])) {
+            return null;
+        }
+
+        if (strtotime((string)$user['reset_token_expires_at']) < time()) {
+            return null;
+        }
+
+        return $user;
+    }
+
+    /**
+     * AUTH: Update password hash and clear reset token
+     */
+    public function resetPassword(int $userId, string $passwordHash): bool {
+        if ($this->db) {
+            try {
+                $stmt = $this->db->prepare("
+                    UPDATE users
+                    SET password_hash = :password_hash, reset_token = NULL, reset_token_expires_at = NULL, updated_at = CURRENT_TIMESTAMP
+                    WHERE id = :id
+                ");
+                return $stmt->execute([':password_hash' => $passwordHash, ':id' => $userId]);
+            } catch (PDOException $e) {
+                error_log("DB resetPassword error: " . $e->getMessage());
+            }
+        }
+
+        return (bool)$this->updateUser($userId, [
+            'password_hash' => $passwordHash,
+            'reset_token' => null,
+            'reset_token_expires_at' => null,
+        ], true);
     }
 
     /**

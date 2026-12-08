@@ -15,6 +15,7 @@ require_once __DIR__ . '/middlewares/AuthMiddleware.php';
 require_once __DIR__ . '/controllers/AuthController.php';
 require_once __DIR__ . '/controllers/AdminController.php';
 require_once __DIR__ . '/controllers/ProfileController.php';
+require_once __DIR__ . '/controllers/ServicesController.php';
 
 // Initialize session and authentication state
 AuthMiddleware::init();
@@ -239,6 +240,7 @@ HTML;
 $authController = new AuthController();
 $adminController = new AdminController();
 $profileController = new ProfileController();
+$servicesController = new ServicesController();
 
 // Auth Routes: Register
 if ($path === '/register' && $method === 'GET') {
@@ -264,6 +266,24 @@ if (($path === '/logout') && ($method === 'GET' || $method === 'POST')) {
     exit;
 }
 
+// Auth Routes: Forgot Password & Reset Password (Step 5)
+if ($path === '/forgot-password' && $method === 'GET') {
+    $authController->showForgotPassword($prefix);
+    exit;
+}
+if ($path === '/forgot-password' && $method === 'POST') {
+    $authController->sendResetLink($prefix);
+    exit;
+}
+if ($path === '/reset-password' && $method === 'GET') {
+    $authController->showResetPassword($prefix);
+    exit;
+}
+if ($path === '/reset-password' && $method === 'POST') {
+    $authController->resetPassword($prefix);
+    exit;
+}
+
 // Admin Panel Routes (Protected by AuthMiddleware & Admin Role)
 if ($path === '/admin' && $method === 'GET') {
     $adminController->dashboard($prefix);
@@ -277,6 +297,14 @@ if ($path === '/admin/users/delete' && $method === 'POST') {
     $adminController->deleteUser($prefix);
     exit;
 }
+if ($path === '/admin/mail/test' && $method === 'POST') {
+    $adminController->sendTestMail($prefix);
+    exit;
+}
+if ($path === '/admin/mail/config' && $method === 'POST') {
+    $adminController->saveMailConfig($prefix);
+    exit;
+}
 
 // User-Specific Pages (Protected by AuthMiddleware)
 if ($path === '/profile' && $method === 'GET') {
@@ -285,6 +313,16 @@ if ($path === '/profile' && $method === 'GET') {
 }
 if ($path === '/profile/update' && $method === 'POST') {
     $profileController->updateProfile($prefix);
+    exit;
+}
+
+// External Services Hub (Step 6: AI Career Assistant + Digital Alumni Card & Weather)
+if ($path === '/services' && $method === 'GET') {
+    $servicesController->index($prefix);
+    exit;
+}
+if ($path === '/services/ai-advice' && $method === 'POST') {
+    $servicesController->generateAiAdvice($prefix);
     exit;
 }
 
@@ -392,6 +430,33 @@ if ($path === '/api/auth/logout' && ($method === 'POST' || $method === 'GET')) {
 if (($path === '/api/auth/me' || $path === '/api/me') && $method === 'GET') {
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode($authController->apiMe(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if ($path === '/api/auth/forgot-password' && $method === 'POST') {
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($authController->apiForgotPassword(parseRequestBody(), $prefix), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+if ($path === '/api/auth/reset-password' && $method === 'POST') {
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($authController->apiResetPassword(parseRequestBody()), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+// -------------------------------------------------------------
+// External Services REST API Endpoints (Step 6)
+// -------------------------------------------------------------
+if (preg_match('#^/api/services/alumni-card/(\d+)$#', $path, $matches) && $method === 'GET') {
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($servicesController->apiAlumniCard((int)$matches[1], $prefix), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
+if ($path === '/api/services/ai-advice' && $method === 'POST') {
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($servicesController->apiAiAdvice(parseRequestBody()), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
     exit;
 }
 

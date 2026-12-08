@@ -191,4 +191,173 @@ $deleteActionUrl = $prefix . '/admin/users/delete';
             </table>
         </div>
     </div>
+
+    <!-- Step 4: Mailtrap Mail Test & Configuration Panel -->
+    <div id="mailtrap-panel" class="card" style="margin-top: 2rem;">
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 0.75rem;">
+            <div>
+                <h2 style="font-size: 1.35rem; font-weight: 700; color: var(--text-main);">
+                    📧 Mailtrap E-posta Testi & Servis Ayarları
+                </h2>
+                <p style="color: var(--text-muted); font-size: 0.88rem; margin-top: 0.25rem;">
+                    Mimari Akış: <code>AdminController &rarr; MailService &rarr; MailtrapProvider</code>
+                </p>
+            </div>
+            <?php if (!empty($mailStatus['configured'])): ?>
+                <span class="badge" style="background: #dcfce7; color: #15803d;">
+                    ✅ Canlı Mailtrap Aktif (<?= htmlspecialchars(strtoupper($mailStatus['mode'] ?? 'SMTP')) ?>)
+                </span>
+            <?php else: ?>
+                <span class="badge" style="background: #fef3c7; color: #92400e;">
+                    ⚠️ Sandbox Fallback Modu (Mailtrap Bilgileri Bekleniyor)
+                </span>
+            <?php endif; ?>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; margin-bottom: 2rem;">
+            <!-- Left: Send Test Email Form -->
+            <div style="background: #f8fafc; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 1.5rem;">
+                <h3 style="font-size: 1.05rem; font-weight: 700; color: var(--text-main); margin-bottom: 1rem;">
+                    🚀 Test E-postası Gönder
+                </h3>
+                <form action="<?= htmlspecialchars($prefix . '/admin/mail/test') ?>" method="POST">
+                    <div class="form-group">
+                        <label for="to_email">Alıcı E-posta <span style="color: var(--danger);">*</span></label>
+                        <input type="email" id="to_email" name="to_email" value="<?= htmlspecialchars($currentUser['email'] ?? 'test@alumni.edu') ?>" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="subject">Konu</label>
+                        <input type="text" id="subject" name="subject" value="Alumni System - Mailtrap Test E-postası" placeholder="E-posta konusu">
+                    </div>
+                    <div class="form-group">
+                        <label for="message">Mesaj İçeriği</label>
+                        <textarea id="message" name="message" rows="3" placeholder="Test mesajınızı yazınız...">Merhaba! Bu e-posta Admin Panelindeki Mailtrap entegrasyon testi için gönderilmiştir.</textarea>
+                    </div>
+                    <button type="submit" class="btn" style="width: 100%; justify-content: center;">
+                        📤 Test E-postası Gönder
+                    </button>
+                </form>
+            </div>
+
+            <!-- Right: Mailtrap Credentials Form -->
+            <div style="background: #f8fafc; border: 1px solid var(--border); border-radius: var(--radius-md); padding: 1.5rem;">
+                <h3 style="font-size: 1.05rem; font-weight: 700; color: var(--text-main); margin-bottom: 0.5rem;">
+                    ⚙️ Mailtrap.io Bağlantı Ayarları
+                </h3>
+                <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 1rem;">
+                    <a href="https://mailtrap.io" target="_blank" style="color: var(--primary); font-weight: 600;">mailtrap.io</a> hesabınızdaki Sandbox SMTP veya API token bilgilerini buradan ya da <code>.env</code> dosyasından girebilirsiniz.
+                </p>
+                <form action="<?= htmlspecialchars($prefix . '/admin/mail/config') ?>" method="POST">
+                    <div style="display: grid; grid-template-columns: 2fr 1fr; gap: 0.75rem;">
+                        <div class="form-group" style="margin-bottom: 0.75rem;">
+                            <label for="mail_host">SMTP Host</label>
+                            <input type="text" id="mail_host" name="host" value="<?= htmlspecialchars($mailConfig['host'] ?? 'sandbox.smtp.mailtrap.io') ?>">
+                        </div>
+                        <div class="form-group" style="margin-bottom: 0.75rem;">
+                            <label for="mail_port">Port</label>
+                            <input type="number" id="mail_port" name="port" value="<?= htmlspecialchars((string)($mailConfig['port'] ?? 2525)) ?>">
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+                        <div class="form-group" style="margin-bottom: 0.75rem;">
+                            <label for="mail_username">SMTP Username</label>
+                            <input type="text" id="mail_username" name="username" value="<?= htmlspecialchars($mailConfig['username'] ?? '') ?>" placeholder="Mailtrap SMTP user">
+                        </div>
+                        <div class="form-group" style="margin-bottom: 0.75rem;">
+                            <label for="mail_password">SMTP Password</label>
+                            <input type="password" id="mail_password" name="password" placeholder="<?= !empty($mailConfig['password']) ? '•••••••• (Kayıtlı)' : 'Mailtrap SMTP pass' ?>">
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+                        <div class="form-group" style="margin-bottom: 0.75rem;">
+                            <label for="api_token">API Token (Opsiyonel)</label>
+                            <input type="password" id="api_token" name="api_token" placeholder="<?= !empty($mailConfig['api_token']) ? '•••••••• (Kayıtlı)' : 'Mailtrap API Token' ?>">
+                        </div>
+                        <div class="form-group" style="margin-bottom: 0.75rem;">
+                            <label for="inbox_id">Inbox ID (Opsiyonel)</label>
+                            <input type="text" id="inbox_id" name="inbox_id" value="<?= htmlspecialchars($mailConfig['inbox_id'] ?? '') ?>" placeholder="Örn: 1234567">
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+                        <div class="form-group" style="margin-bottom: 0.75rem;">
+                            <label for="from_address">Gönderen E-posta</label>
+                            <input type="email" id="from_address" name="from_address" value="<?= htmlspecialchars($mailConfig['from_address'] ?? 'noreply@alumni.edu') ?>">
+                        </div>
+                        <div class="form-group" style="margin-bottom: 0.75rem;">
+                            <label for="from_name">Gönderen Adı</label>
+                            <input type="text" id="from_name" name="from_name" value="<?= htmlspecialchars($mailConfig['from_name'] ?? 'Alumni System') ?>">
+                        </div>
+                    </div>
+
+                    <button type="submit" class="btn btn-secondary" style="width: 100%; justify-content: center;">
+                        💾 Mailtrap Ayarlarını Kaydet
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <!-- Outbox Log Table -->
+        <div>
+            <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.75rem;">
+                <h3 style="font-size: 1.05rem; font-weight: 700; color: var(--text-main);">
+                    📬 Gönderilen E-posta Kayıtları (Outbox / Mailtrap Log)
+                </h3>
+                <span class="badge"><?= count($mailOutbox ?? []) ?> Kayıt</span>
+            </div>
+
+            <?php if (empty($mailOutbox)): ?>
+                <div style="text-align: center; padding: 1.5rem; background: #f8fafc; border: 1px dashed var(--border); border-radius: var(--radius-md); color: var(--text-muted); font-size: 0.9rem;">
+                    Henüz gönderilmiş bir e-posta yok. Yukarıdaki formdan test e-postası gönderebilirsiniz.
+                </div>
+            <?php else: ?>
+                <div class="table-responsive">
+                    <table class="user-table">
+                        <thead>
+                            <tr>
+                                <th>Tarih</th>
+                                <th>Alıcı</th>
+                                <th>Konu & Önizleme</th>
+                                <th>İletim Modu</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <?php foreach ($mailOutbox as $mail): ?>
+                                <tr>
+                                    <td style="white-space: nowrap; font-size: 0.82rem; color: var(--text-muted);">
+                                        <?= htmlspecialchars($mail['sent_at'] ?? '') ?>
+                                    </td>
+                                    <td style="font-family: monospace; font-size: 0.85rem;">
+                                        <?= htmlspecialchars($mail['to'] ?? '') ?>
+                                    </td>
+                                    <td>
+                                        <div style="font-weight: 600; color: var(--text-main); font-size: 0.9rem;">
+                                            <?= htmlspecialchars($mail['subject'] ?? '') ?>
+                                        </div>
+                                        <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.2rem;">
+                                            <?= htmlspecialchars($mail['text_preview'] ?? '') ?>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <?php if (!empty($mail['live_delivered'])): ?>
+                                            <span class="badge" style="background: #dcfce7; color: #15803d; font-size: 0.75rem;">
+                                                ✅ <?= htmlspecialchars($mail['mode'] ?? 'mailtrap') ?>
+                                            </span>
+                                        <?php else: ?>
+                                            <span class="badge" style="background: #fef3c7; color: #92400e; font-size: 0.75rem;">
+                                                📦 Sandbox Outbox
+                                            </span>
+                                        <?php endif; ?>
+                                    </td>
+                                </tr>
+                            <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+            <?php endif; ?>
+        </div>
+    </div>
 </div>
+

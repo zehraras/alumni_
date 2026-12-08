@@ -1,12 +1,15 @@
 <?php
 require_once __DIR__ . '/../models/UserModel.php';
 require_once __DIR__ . '/../middlewares/AuthMiddleware.php';
+require_once __DIR__ . '/../services/AlumniCardService.php';
 
 class ProfileController {
     private UserModel $userModel;
+    private AlumniCardService $alumniCardService;
 
     public function __construct() {
         $this->userModel = new UserModel();
+        $this->alumniCardService = new AlumniCardService();
     }
 
     /**
@@ -17,9 +20,10 @@ class ProfileController {
         $userId = (int)$currentUser['id'];
         $userEmail = $currentUser['email'] ?? '';
 
-        // Fetch user-specific applications and job postings
+        // Fetch user-specific applications, job postings, and digital alumni card
         $applications = $this->userModel->getApplications($userId, $userEmail);
         $jobPostings = $this->userModel->getJobPostings($userId);
+        $alumniCard = $this->alumniCardService->buildCard($currentUser, $prefix);
 
         $flashSuccess = $_SESSION['flash_success'] ?? null;
         $flashError = $_SESSION['flash_error'] ?? null;

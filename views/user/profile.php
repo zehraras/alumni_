@@ -46,7 +46,10 @@ $role = $currentUser['role'] ?? 'alumni';
                 </div>
             </div>
 
-            <div style="display: flex; gap: 0.6rem;">
+            <div style="display: flex; gap: 0.6rem; flex-wrap: wrap;">
+                <a href="<?= htmlspecialchars($prefix) ?>/services?user_id=<?= (int)$currentUser['id'] ?>" class="btn">
+                    🤖 AI Asistanı & Kartım
+                </a>
                 <?php if ($role === 'admin'): ?>
                     <a href="<?= htmlspecialchars($prefix) ?>/admin" class="btn" style="background: #991b1b;">
                         🛡️ Yönetim Paneline Git
@@ -57,6 +60,29 @@ $role = $currentUser['role'] ?? 'alumni';
                 </a>
             </div>
         </div>
+
+        <?php if (!empty($alumniCard)): ?>
+            <?php $w = $alumniCard['weather'] ?? []; ?>
+            <div style="margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 1rem;">
+                <div style="display: flex; align-items: center; gap: 1rem;">
+                    <img src="<?= htmlspecialchars($alumniCard['qr_image_url']) ?>" alt="QR ID" width="54" height="54" style="border-radius: 6px; border: 1px solid var(--border); background: white; padding: 2px;">
+                    <div>
+                        <div style="font-size: 0.8rem; color: var(--text-muted); font-weight: 600;">DİJİTAL MEZUN KARTI</div>
+                        <div style="font-family: monospace; font-weight: 700; color: var(--primary);"><?= htmlspecialchars($alumniCard['card_code']) ?></div>
+                    </div>
+                </div>
+                <div style="display: flex; align-items: center; gap: 0.65rem; background: #f8fafc; padding: 0.6rem 1rem; border-radius: var(--radius-md); border: 1px solid var(--border);">
+                    <span style="font-size: 1.4rem;"><?= htmlspecialchars($w['icon'] ?? '📍') ?></span>
+                    <div style="font-size: 0.85rem;">
+                        <strong><?= htmlspecialchars($w['city'] ?? $alumniCard['city']) ?></strong>
+                        <?php if (isset($w['temperature_c']) && $w['temperature_c'] !== null): ?>
+                            &bull; <strong style="color: var(--primary);"><?= htmlspecialchars((string)$w['temperature_c']) ?>°C</strong>
+                        <?php endif; ?>
+                        <div style="font-size: 0.75rem; color: var(--text-muted);"><?= htmlspecialchars($w['description'] ?? '') ?></div>
+                    </div>
+                </div>
+            </div>
+        <?php endif; ?>
     </div>
 
     <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 2rem;">

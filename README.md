@@ -25,13 +25,64 @@ Run the following command in the root directory to build and start all required 
 ```bash
 docker compose up -d --build
 ```
-## MVC Architecture
-This application follows the Model-View-Controller (MVC) architectural pattern to separate concerns:
+## Architecture Layers (Katmanlı Mimari)
+Uygulama, sorumlulukları net biçimde ayırmak için katmanlı bir **MVC + Service + Provider** mimarisi izler:
 
-- **`models/` (Model):** Handles data logic and data representation. E.g., `UserModel` manages reading and writing user data (currently from `data/users.json`).
-- **`controllers/` (Controller):** Handles incoming requests, processes user input, interacts with the Model, and returns the appropriate response (JSON or HTML). E.g., `UserController` for web views, `ApiUserController` for API endpoints.
-- **`views/` (View):** Contains the HTML templates and UI components to present data to the user.
-- **`index.php` (Router):** The entry point of the application that routes incoming HTTP requests to the appropriate controllers.
+```text
+[Client / Browser / API]
+         │
+         ▼
+   index.php (Router)
+         │
+         ▼
+   middlewares/ (AuthMiddleware, LoggerMiddleware, GuardianMiddleware)
+         │
+         ▼
+   controllers/ (Cont)  ──────▶  models/ (Database / PostgreSQL PDO)
+         │                             │
+         ▼                             ▼
+   services/ (Service)           views/ (HTML UI)
+         │
+         ▼
+   providers/ (Provider) ──────▶ External APIs / SMTP (Mailtrap, Gemini/OpenAI, Open-Meteo, QRServer)
+```
+
+- **`index.php` (Router Layer):** Gelen tüm HTTP isteklerini ayrıştırır ve uygun middleware/controller uç noktasına yönlendirir.
+- **`middlewares/` (Middleware Layer):** İstek öncesi ve sonrası güvenlik/loglama katmanı (`AuthMiddleware`, `LoggerMiddleware`, `GuardianMiddleware`).
+- **`controllers/` (Controller Layer):** HTTP isteğini alır, doğrulama yapar, iş mantığı için **Service** veya **Model** katmanını çağırır ve HTML/JSON yanıtı döner.
+- **`services/` (Service Layer):** İş akışlarını, e-posta şablonlarını ve dış servis orkestrasyonunu yönetir (`MailService`, `AiCareerService`, `AlumniCardService`).
+- **`providers/` (Provider Layer):** Dış dünya API ve protokolleri ile doğrudan haberleşen soyutlama katmanı (`MailtrapProvider`, `AiProvider`, `WeatherProvider`, `QrCodeProvider`).
+- **`models/` (Model Layer):** PostgreSQL veritabanı ve JSON fallback kalıcılık işlemlerini yönetir (`UserModel`, `JobPostingModel`, `AnnouncementModel`, `ApplicationModel`).
+- **`views/` (View Layer):** Modern ve duyarlı HTML arayüz şablonlarını barındırır.
+
+## Outbound & External Services (Dış Servis Entegrasyonları)
+
+```text
+                 ┌──────────────────────┐
+                 │  Mailtrap (Mail A)   │  <-- Register, Reset Password & Admin Mail Test
+┌──────────┐     ├──────────────────────┤
+│          │<───>│  AI Provider (AI)    │  <-- Gemini / OpenAI Kariyer & Ön Yazı Asistanı
+│  Server  │     ├──────────────────────┤
+│  (PHP)   │<───>│  Open-Meteo + QR     │  <-- Canlı Şehir Hava Durumu & Dijital Mezun Kartı
+└──────────┘     └──────────────────────┘
+```
+
+### 1. Mailing Service (`MailService` -> `MailtrapProvider`)
+- **Amaç:** Yeni kullanıcı kaydı (`register`), şifre sıfırlama (`forgot-password` / `reset-password`) ve Admin Paneli test gönderimleri için güvenilir e-posta iletimi.
+- **Desteklenen Protokoller:**
+  1. **Mailtrap SMTP (`sandbox.smtp.mailtrap.io:2525` / `STARTTLS`)** — saf PHP socket ile sıfır harici bağımlılık.
+  2. **Mailtrap Sandbox HTTP API** (`MAILTRAP_API_TOKEN` + `MAILTRAP_INBOX_ID`).
+  3. **Yerel Sandbox Outbox Fallback:** Henüz `.env` veya Admin Paneli üzerinden Mailtrap bilgisi girilmemişse e-postalar `data/mail_outbox.json` ve `logs/mail.logs` içerisine kaydedilir ve Admin Panelinde anlık önizlenir.
+- **Kurulum (Mailtrap.io):**
+  1. [mailtrap.io](https://mailtrap.io) adresinden ücretsiz bir hesap oluşturun ve **Email Testing &rarr; Inboxes &rarr; SMTP Settings** bölümünden `Username` ve `Password` bilgilerinizi alın.
+  2. Bu bilgileri `.env` dosyasındaki `MAIL_USERNAME` / `MAIL_PASSWORD` alanlarına yazın **veya** yönetici olarak `/admin#mailtrap-panel` üzerinden doğrudan kaydedin.
+
+### 2. AI Career Assistant (`AiCareerService` -> `AiProvider`)
+- **Amaç:** Mezun profili ile hedef iş ilanını analiz ederek uyum skoru hesaplar, kişiselleştirilmiş başvuru ön yazısı (cover letter) ve kariyer tavsiyeleri üretir.
+- **Sağlayıcılar:** `.env` içerisinde `AI_API_KEY` tanımlandığında **Google Gemini** veya **OpenAI API** ile canlı çalışır; anahtar tanımlanmadığında dahili akıllı kariyer motoruna (`Smart Career Engine`) düşer.
+
+### 3. Digital Alumni Card & City Weather (`AlumniCardService` -> `QrCodeProvider` + `WeatherProvider`)
+- **Amaç:** Her mezun için doğrulanabilir QR kodlu dijital mezun kimlik kartı (**QRServer API**) ve mezunun yaşadığı şehir için anlık canlı hava durumu (**Open-Meteo Geocoding & Forecast API**) sunar.
 
 ## Documentation & Architecture Guides
 - 📄 **Data Design Documentation:** 👉 **[ddd.md](ddd.md)** (Varlıklar, SQL şemaları, ERD)
@@ -155,19 +206,25 @@ Sistem; Web oturumu (PHP Session / Cookie) ve REST API belirteçleri (Bearer Tok
 ### 2. Kimlik Doğrulama Uç Noktaları
 
 #### Web Arayüzü Rotaları
-- `GET /register` & `POST /register`: Yeni mezun / öğrenci kayıt sayfası ve form işlemi.
+- `GET /register` & `POST /register`: Yeni mezun / öğrenci kayıt sayfası, otomatik hoş geldiniz e-postası gönderimi.
 - `GET /login` & `POST /login`: Giriş sayfası, şifre doğrulama (`password_verify`) ve oturum başlatma.
+- `GET /forgot-password` & `POST /forgot-password`: Şifre sıfırlama bağlantısı talep etme (Mailtrap ile e-posta gönderimi).
+- `GET /reset-password` & `POST /reset-password`: Token doğrulaması ile yeni şifre belirleme.
 - `GET /logout`: Güvenli oturum kapatma ve çerez temizleme.
-- `GET /profile` & `POST /profile/update`: Kullanıcıya özel profil sayfası, başvuru takibi ve bilgi güncelleme.
-- `GET /admin`: Yönetici paneli, sistem istatistikleri ve kullanıcı rol manipülasyonu.
-- `POST /admin/users/role`: Kullanıcı rolü değiştirme (`admin`, `alumni`, `student`).
-- `POST /admin/users/delete`: Kullanıcı silme işlemi.
+- `GET /profile` & `POST /profile/update`: Kullanıcıya özel profil sayfası, Dijital Mezun Kartı, başvuru takibi ve bilgi güncelleme.
+- `GET /services` & `POST /services/ai-advice`: AI Kariyer Asistanı, Dijital Mezun Kartı (QR) ve Canlı Şehir Hava Durumu merkezi.
+- `GET /admin`: Yönetici paneli, sistem istatistikleri, kullanıcı rol manipülasyonu ve Mailtrap test paneli.
+- `POST /admin/users/role` & `POST /admin/users/delete`: Kullanıcı rolü değiştirme ve silme.
+- `POST /admin/mail/test` & `POST /admin/mail/config`: Admin panelinden Mailtrap test e-postası gönderme ve SMTP/API ayarlarını kaydetme.
 
 #### REST API Rotaları
-- `POST /api/auth/register`: JSON formatında yeni üyelik oluşturma.
+- `POST /api/auth/register`: JSON formatında yeni üyelik oluşturma (+ hoş geldiniz e-postası).
 - `POST /api/auth/login`: E-posta ve şifre ile giriş yaparak API `token` elde etme.
+- `POST /api/auth/forgot-password` & `POST /api/auth/reset-password`: API üzerinden şifre sıfırlama talebi ve şifre güncelleme.
 - `POST /api/auth/logout`: Aktif API tokenını sonlandırma.
 - `GET /api/auth/me`: `Authorization: Bearer <token>` başlığıyla giriş yapan kullanıcının profilini getirme.
+- `GET /api/services/alumni-card/{id}`: Dijital Mezun Kartı (QR + Open-Meteo hava durumu) JSON yanıtı.
+- `POST /api/services/ai-advice`: AI Kariyer & Ön Yazı Asistanı JSON servisi.
 
 ### 3. Auth Middleware (`middlewares/AuthMiddleware.php`)
 - **`AuthMiddleware::requireAuth()`**: Yetkisiz web isteklerini `/login` sayfasına yönlendirir; API isteklerinde `401 Unauthorized` JSON yanıtı döner.

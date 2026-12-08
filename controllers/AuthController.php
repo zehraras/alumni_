@@ -1,12 +1,16 @@
 <?php
 require_once __DIR__ . '/../models/UserModel.php';
 require_once __DIR__ . '/../middlewares/AuthMiddleware.php';
+require_once __DIR__ . '/../services/MailService.php';
+require_once __DIR__ . '/../config/EnvLoader.php';
 
 class AuthController {
     private UserModel $userModel;
+    private MailService $mailService;
 
     public function __construct() {
         $this->userModel = new UserModel();
+        $this->mailService = new MailService();
     }
 
     /**
@@ -101,10 +105,16 @@ class AuthController {
 
         $newUser = $this->userModel->createUser($userData);
 
+        // Step 5: Send welcome email via MailService -> MailtrapProvider
+        $mailResult = $this->mailService->sendWelcomeEmail($newUser);
+        $mailNote = !empty($mailResult['live_delivered'])
+            ? ' Hoş geldiniz e-postası Mailtrap üzerinden gönderildi.'
+            : ' Hoş geldiniz e-postası oluşturuldu (Sandbox Outbox).';
+
         // Auto login
         AuthMiddleware::login($newUser);
 
-        $_SESSION['flash_success'] = "Tebrikler {$isim}, kaydınız başarıyla oluşturuldu!";
+        $_SESSION['flash_success'] = "Tebrikler {$isim}, kaydınız başarıyla oluşturuldu!" . $mailNote;
         header('Location: ' . $prefix . '/profile');
         exit;
     }
@@ -230,13 +240,198 @@ class AuthController {
         $user = $this->userModel->createUser($userData);
         unset($user['password_hash']);
 
+        $mailResult = $this->mailService->sendWelcomeEmail($user);
+
         http_response_code(201);
         return [
             'status' => 'success',
             'code' => 201,
             'message' => 'User registered successfully.',
+            'mail_status' => $mailResult['mode'] ?? 'sent',
             'token' => $token,
             'user' => $user
+        ];
+    }
+
+    /**
+     * Step 5: Display Forgot Password page
+     */
+    public function showForgotPassword(string $prefix = ''): void {
+        $error = $_SESSION['forgot_error'] ?? null;
+        $success = $_SESSION['forgot_success'] ?? null;
+        $previewLink = $_SESSION['forgot_preview_link'] ?? null;
+        unset($_SESSION['forgot_error'], $_SESSION['forgot_success'], $_SESSION['forgot_preview_link']);
+
+        $title = 'Şifremi Unuttum';
+        $activePage = 'login';
+
+        ob_start();
+        require __DIR__ . '/../views/auth/forgot_password.php';
+        $content = ob_get_clean();
+
+        require __DIR__ . '/../views/layout.php';
+    }
+
+    /**
+     * Step 5: Handle Forgot Password request and send reset email via MailService
+     */
+    public function sendResetLink(string $prefix = ''): void {
+        $email = trim(strtolower($_POST['email'] ?? ''));
+
+        if (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $_SESSION['forgot_error'] = 'Lütfen geçerli bir e-posta adresi giriniz.';
+            header('Location: ' . $prefix . '/forgot-password');
+            exit;
+        }
+
+        $user = $this->userModel->findByEmail($email);
+        if (!$user) {
+            $_SESSION['forgot_error'] = 'Bu e-posta adresiyle kayıtlı bir kullanıcı bulunamadı.';
+            header('Location: ' . $prefix . '/forgot-password');
+            exit;
+        }
+
+        $token = $this->userModel->createPasswordResetToken((int)$user['id']);
+        if (!$token) {
+            $_SESSION['forgot_error'] = 'Sıfırlama bağlantısı oluşturulurken bir hata oluştu.';
+            header('Location: ' . $prefix . '/forgot-password');
+            exit;
+        }
+
+        $appUrl = rtrim(EnvLoader::get('APP_URL', 'http://localhost:8000'), '/');
+        $resetUrl = $appUrl . $prefix . '/reset-password?token=' . urlencode($token);
+
+        $mailResult = $this->mailService->sendPasswordResetEmail($user, $resetUrl, $token);
+        $modeLabel = !empty($mailResult['live_delivered']) ? 'Mailtrap üzerinden gönderildi' : 'Sandbox Outbox içine kaydedildi';
+
+        $_SESSION['forgot_success'] = "Şifre sıfırlama bağlantısı {$email} adresine {$modeLabel}.";
+        if (empty($mailResult['live_delivered'])) {
+            $_SESSION['forgot_preview_link'] = $prefix . '/reset-password?token=' . urlencode($token);
+        }
+
+        header('Location: ' . $prefix . '/forgot-password');
+        exit;
+    }
+
+    /**
+     * Step 5: Display Reset Password page
+     */
+    public function showResetPassword(string $prefix = ''): void {
+        $token = trim($_GET['token'] ?? '');
+        $error = $_SESSION['reset_error'] ?? null;
+        unset($_SESSION['reset_error']);
+
+        $validUser = $token !== '' ? $this->userModel->findByResetToken($token) : null;
+
+        $title = 'Şifre Sıfırlama';
+        $activePage = 'login';
+
+        ob_start();
+        require __DIR__ . '/../views/auth/reset_password.php';
+        $content = ob_get_clean();
+
+        require __DIR__ . '/../views/layout.php';
+    }
+
+    /**
+     * Step 5: Process Reset Password form submission
+     */
+    public function resetPassword(string $prefix = ''): void {
+        $token = trim($_POST['token'] ?? '');
+        $password = $_POST['password'] ?? '';
+        $passwordConfirm = $_POST['password_confirm'] ?? '';
+
+        if ($token === '') {
+            $_SESSION['reset_error'] = 'Geçersiz veya eksik şifre sıfırlama anahtarı.';
+            header('Location: ' . $prefix . '/forgot-password');
+            exit;
+        }
+
+        $user = $this->userModel->findByResetToken($token);
+        if (!$user) {
+            $_SESSION['reset_error'] = 'Bu sıfırlama bağlantısı geçersiz veya süresi dolmuş.';
+            header('Location: ' . $prefix . '/reset-password?token=' . urlencode($token));
+            exit;
+        }
+
+        if (strlen($password) < 6) {
+            $_SESSION['reset_error'] = 'Yeni şifreniz en az 6 karakter olmalıdır.';
+            header('Location: ' . $prefix . '/reset-password?token=' . urlencode($token));
+            exit;
+        }
+
+        if ($password !== $passwordConfirm) {
+            $_SESSION['reset_error'] = 'Girdiğiniz şifreler eşleşmiyor.';
+            header('Location: ' . $prefix . '/reset-password?token=' . urlencode($token));
+            exit;
+        }
+
+        $hash = password_hash($password, PASSWORD_BCRYPT);
+        if ($this->userModel->resetPassword((int)$user['id'], $hash)) {
+            $_SESSION['flash_success'] = 'Şifreniz başarıyla güncellendi! Yeni şifrenizle giriş yapabilirsiniz.';
+            header('Location: ' . $prefix . '/login');
+            exit;
+        }
+
+        $_SESSION['reset_error'] = 'Şifre güncellenirken bir hata oluştu.';
+        header('Location: ' . $prefix . '/reset-password?token=' . urlencode($token));
+        exit;
+    }
+
+    /**
+     * API: POST /api/auth/forgot-password
+     */
+    public function apiForgotPassword(array $input, string $prefix = ''): array {
+        $email = trim(strtolower($input['email'] ?? ''));
+        if (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            http_response_code(400);
+            return ['status' => 'error', 'code' => 400, 'message' => 'Valid email is required.'];
+        }
+
+        $user = $this->userModel->findByEmail($email);
+        if (!$user) {
+            http_response_code(404);
+            return ['status' => 'error', 'code' => 404, 'message' => 'User not found with that email.'];
+        }
+
+        $token = $this->userModel->createPasswordResetToken((int)$user['id']);
+        $appUrl = rtrim(EnvLoader::get('APP_URL', 'http://localhost:8000'), '/');
+        $resetUrl = $appUrl . $prefix . '/reset-password?token=' . urlencode((string)$token);
+
+        $mailResult = $this->mailService->sendPasswordResetEmail($user, $resetUrl, (string)$token);
+
+        return [
+            'status' => 'success',
+            'code' => 200,
+            'message' => 'Password reset email processed.',
+            'mail_mode' => $mailResult['mode'] ?? 'sandbox_fallback',
+            'reset_url' => $resetUrl,
+        ];
+    }
+
+    /**
+     * API: POST /api/auth/reset-password
+     */
+    public function apiResetPassword(array $input): array {
+        $token = trim($input['token'] ?? '');
+        $password = $input['password'] ?? '';
+
+        if ($token === '' || strlen($password) < 6) {
+            http_response_code(400);
+            return ['status' => 'error', 'code' => 400, 'message' => 'Valid token and password (min 6 chars) are required.'];
+        }
+
+        $user = $this->userModel->findByResetToken($token);
+        if (!$user) {
+            http_response_code(400);
+            return ['status' => 'error', 'code' => 400, 'message' => 'Invalid or expired reset token.'];
+        }
+
+        $this->userModel->resetPassword((int)$user['id'], password_hash($password, PASSWORD_BCRYPT));
+        return [
+            'status' => 'success',
+            'code' => 200,
+            'message' => 'Password has been reset successfully.',
         ];
     }
 
