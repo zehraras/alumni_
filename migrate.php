@@ -1,34 +1,18 @@
 <?php
 /**
  * Database Migration Script
- * 
+ *
  * Usage:
  *   php migrate.php
- * Or via Docker:
- *   docker compose exec db psql -U alumni_user -d alumni_db -f /var/www/html/migrations/...
  */
+require_once __DIR__ . '/models/Database.php';
 
-// Load .env variables if .env exists
-if (file_exists(__DIR__ . '/.env')) {
-    $lines = file(__DIR__ . '/.env', FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
-    foreach ($lines as $line) {
-        $line = trim($line);
-        if ($line === '' || str_starts_with($line, '#')) continue;
-        if (str_contains($line, '=')) {
-            [$key, $val] = explode('=', $line, 2);
-            $key = trim($key);
-            $val = trim($val);
-            putenv("$key=$val");
-            $_ENV[$key] = $val;
-        }
-    }
-}
-
-$host = getenv('DB_HOST') ?: '127.0.0.1';
-$port = getenv('DB_PORT') ?: '5432';
-$dbname = getenv('POSTGRES_DB') ?: (getenv('DB_NAME') ?: 'alumni_db');
-$user = getenv('POSTGRES_USER') ?: (getenv('DB_USER') ?: 'alumni_user');
-$pass = getenv('POSTGRES_PASSWORD') ?: (getenv('DB_PASSWORD') ?: 'alumni_password');
+$cfg = Database::getConfig();
+$host = $cfg['host'];
+$port = $cfg['port'];
+$dbname = $cfg['dbname'];
+$user = $cfg['user'];
+$pass = $cfg['pass'];
 
 echo "=== Running Database Migrations ===\n";
 echo "Target Database: $dbname@$host:$port (User: $user)\n\n";
@@ -49,9 +33,9 @@ if (empty($files)) {
 
 if (extension_loaded('pdo_pgsql')) {
     try {
-        $dsn = "pgsql:host=$host;port=$port;dbname=$dbname";
+        $dsn = Database::buildDsn($cfg);
         $pdo = new PDO($dsn, $user, $pass, [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
         ]);
 
         foreach ($files as $file) {
@@ -68,7 +52,6 @@ if (extension_loaded('pdo_pgsql')) {
         exit(1);
     }
 } else {
-    // If pdo_pgsql is not loaded in PHP, execute via shell psql or docker
     echo "Note: PHP pdo_pgsql extension not loaded. Attempting fallback execution...\n";
     $success = true;
     foreach ($files as $file) {

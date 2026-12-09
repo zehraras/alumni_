@@ -5,4 +5,13 @@ RUN apt-get update && apt-get install -y libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /var/www/html
-CMD ["php", "-S", "0.0.0.0:8000", "index.php"]
+
+COPY . /var/www/html
+
+RUN chmod +x /var/www/html/docker-entrypoint.sh /var/www/html/migrate.sh /var/www/html/seed.sh \
+    && mkdir -p /var/www/html/logs /var/www/html/data /tmp/alumni_data \
+    && chmod -R 777 /var/www/html/logs /var/www/html/data /tmp/alumni_data
+
+EXPOSE 8000
+
+CMD ["/var/www/html/docker-entrypoint.sh"]

@@ -1,0 +1,9 @@
+.git
+.gitignore
+.env
+.env.local
+.DS_Store
+Thumbs.db
+data/mail_settings.json
+data/mail_outbox.json
+logs/mail.logs

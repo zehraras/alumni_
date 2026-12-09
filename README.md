@@ -25,6 +25,19 @@ Run the following command in the root directory to build and start all required 
 ```bash
 docker compose up -d --build
 ```
+
+## Cloud Deployment (Render.com - Free Tier)
+Proje, ücretsiz bulut yayını (Free Deployment Path) için `docker-compose.yml` yapısından türetilen [render.yaml](render.yaml) Blueprint dosyası ile **Render.com** üzerinde tek tıkla deploy edilebilir:
+
+- **Web Servisi (`alumni-system`):** [Dockerfile](Dockerfile) üzerinden `docker-entrypoint.sh` ile başlatılır; Render'ın dinamik `$PORT` değişkenini dinler ve `/api/health` sağlık kontrolünü sağlar.
+- **Veritabanı (`alumni-db`):** Render Managed PostgreSQL (`plan: free`) üzerinde `DATABASE_URL` bağlantı dizesiyle otomatik bağlanır.
+- **Otomatik Geçiş & Başlangıç Verisi:** Konteyner ilk açıldığında [bootstrap.php](bootstrap.php) çalışarak tüm SQL migration dosyalarını (`migrations/001`–`006`) uygular ve veritabanı boşsa başlangıç kullanıcılarını (`zehra@alumni.edu`, `admin@alumni.edu`, mezunlar, duyurular, iş ilanları) otomatik olarak yükler.
+
+### Render.com Üzerinden Yayınlama Adımları
+1. [dashboard.render.com](https://dashboard.render.com) hesabınıza giriş yapın ve **New + &rarr; Blueprint** seçeneğine tıklayın.
+2. GitHub deponuzu (`zehraras/alumni_`) seçip bağlayın; Render otomatik olarak `render.yaml` dosyasını algılayacaktır.
+3. İsteğe bağlı ortam değişkenlerini (`MAIL_USERNAME`, `MAIL_PASSWORD`, `AI_API_KEY`) girip **Apply** butonuna basın.
+
 ## Architecture Layers (Katmanlı Mimari)
 Uygulama, sorumlulukları net biçimde ayırmak için katmanlı bir **MVC + Service + Provider** mimarisi izler:
 
